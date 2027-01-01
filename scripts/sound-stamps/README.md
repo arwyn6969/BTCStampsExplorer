@@ -1,6 +1,6 @@
 # Sound Stamps
 
-Bitcoin and eCash (ECX) expose the studio under Create → Music at `/create/music`. The editor converts audio locally to a playable HTML Classic stamp. It never sends the uploaded recording to an encoding provider. The generated title defaults to the filename without the extension. Creators can change it before publication.
+This branch adds the studio to Bitcoin and eCash (ECX) under Create → Music at `/create/music`. The editor converts audio locally to a playable HTML Classic stamp. It never sends the uploaded recording to an encoding provider. The generated title defaults to the filename without the extension. Creators can change it before publication.
 
 ## Sound and size
 
@@ -26,9 +26,9 @@ This charges for the Stampchain mint service. Conversion and source export are f
 
 Deploy this change to the existing ECX operator service with its established `CHAIN=ecx` configuration. The default Bitcoin production workflow targets a different service. Keep the configured ECX fee recipient, node, wallet adapter and broadcast policy. The Music flow checks the page, header, public configuration and PSBT chain before the signing prompt. ECX requires the replay marker at locktime 499999998 with a non-final input and uses the existing ECX broadcaster. A disabled `ECX_BROADCAST_ENABLED` allows estimates and prevents the live build. Confirm a successful node response before showing a transaction ID. A failed handoff needs a wallet history check before retrying.
 
-Until the native release, [Arcade](https://arcade.arwyn.party/#/music) provides an ECX export. Upload the downloaded file to [eSTAMPS Classic](https://ecx.stampchain.io/create/classic). Arcade consults the public service amount without transmitting a track. Its estimates exclude the service charge when the published fee cannot be read. A 1,551-byte test tone opened and played inside Classic. The pre-wallet estimate was 26,221 base units including 16,317 for 49 outputs, 2,404 for mining and 7,500 for service. That is an observation for one file, not a configured price.
+[Arcade](https://arcade.arwyn.party/#/music) has a separate ECX checkout. **Check live estimate** uses a same-size test payload. A wallet quote shares the generated file and public address with Arcade and Stampchain after creator consent. Signing requires Wonder Wallet. Arcade checks the ECX transaction, reserves a receipt before relay and distinguishes submission, confirmation and stamp indexing. If direct checkout is unavailable, export the HTML and upload it to [eSTAMPS Classic](https://ecx.stampchain.io/create/classic). A 1,551-byte test tone opened and played inside Classic. The pre-wallet estimate was 26,221 base units including 16,317 for 49 outputs, 2,404 for mining and 7,500 for service. That is an observation for one file, not a configured price.
 
-[Recursive playback](RECURSION.md) is a measurement only. There is no production parent ID or recursive mint button.
+[Recursive playback](RECURSION.md) is available to audition in Arcade. A recursive export or mint depends on a verified ECX player. This branch adds anonymous script delivery for the reviewed release only. The native music page issues standalone files.
 
 ## Validation before release
 
@@ -38,7 +38,7 @@ Run from a complete checkout with the repository's standard tooling.
 deno task check
 deno task check:imports
 node --test scripts/sound-stamps/*.test.mjs
-(cd tests && DENO_ENV=test SKIP_REDIS_CONNECTION=true deno test -A --no-check unit/soundStampFee.test.ts unit/soundStampMint.test.ts unit/ecxGate.test.ts unit/utils/pageMetadata.test.ts)
+(cd tests && DENO_ENV=test SKIP_REDIS_CONNECTION=true deno test -A --no-check unit/soundStampFee.test.ts unit/soundStampMint.test.ts unit/soundStampCors.test.ts unit/soundStampDelivery.test.ts unit/ecxGate.test.ts unit/utils/pageMetadata.test.ts)
 ```
 
 On staging, upload a rights-cleared track, audition both modes, download the HTML and play it offline. Confirm there is no music payload request until the user selects Get wallet quote. Exercise a fee change and wallet cancellation. Confirm that an unsigned transaction recovers the same HTML through the OLGA decoder. Check a separately authorised low-cost issuance, indexing and user-initiated audio on the stamp detail page before opening paid traffic. Verify ECX offers Classic and Music in navigation, retains its other route restrictions and includes Music in the sitemap. Roll back by reverting the feature changes. Already published transactions remain public.

@@ -40,10 +40,12 @@ function mount(host) {
   const ecx=host.hasAttribute("ecx"), uploadOnly=native||ecx;
   const unit=ecx?" szats":" sats", minRate=ecx?1:.1;
   host.textContent="";
-  root.innerHTML=layout(native,ecx);
+  const arcade=ecx&&!native&&host.hasAttribute("arcade");
+  root.innerHTML=layout(native,ecx,arcade);
   const $=selector=>root.querySelector(selector);
   const all=selector=>Array.from(root.querySelectorAll(selector));
   const frame=$("iframe"), wave=$("#wave"), seek=$("#seek"), file=$("#file");
+  const checkoutControls=arcade?["#arcMint","#tryShared"]:[];
   let source=null, pcm, result, coded, ctx, active, started=0, offset=0, raf=0;
   let cut=0, count=0, mix=[1,1,1], mode="score", target=8192, repeat=true, vinyl=false;
   const takes=new Map();
@@ -277,7 +279,7 @@ function mount(host) {
     frame.hidden=!valid;
     if(valid)frame.srcdoc=result.html;
     $("#status").hidden=valid;
-    for(const id of ["#view","#proceed","#download"])$(id).disabled=!valid;
+    for(const id of [...checkoutControls,"#view","#proceed","#download"])$(id).disabled=!valid;
     estimate();
   }
   function invalidate(message){
@@ -288,7 +290,7 @@ function mount(host) {
     result=null;coded=null;
     frame.hidden=true;frame.removeAttribute("srcdoc");
     $("#status").textContent=message;$("#status").hidden=false;
-    for(const id of ["#view","#proceed","#download","#style button:last-child"])$(id).disabled=true;
+    for(const id of [...checkoutControls,"#view","#proceed","#download","#style button:last-child"])$(id).disabled=true;
     all("#listen button").forEach(el=>el.disabled=true);
     estimate();
   }
@@ -484,6 +486,19 @@ function mount(host) {
     try{await navigator.clipboard.writeText($("textarea").value);$("#copy").textContent="Copied";}
     catch{$("textarea").select();$("#copy").textContent="Select and copy";}
   };
+  if(arcade){
+    const checkout=recursive=>{
+      if(!result||$("#proceed").disabled)return;
+      pause();frame.srcdoc=result.html;
+      const detail={html:result.html,rate:clamp(+$("#rate").value||1,1,1000),
+        spec:{...spec(),data:result.data,mix:[...mix]},style:vinyl?"Vinyl":"Compact",
+        recursive,seconds:duration(),compactBytes:result.small};
+      const handled=!host.dispatchEvent(new CustomEvent("ecxreview",{detail,cancelable:true}));
+      if(!handled)showError("Mint review is unavailable. Export the file for ECX Classic instead.");
+    };
+    $("#arcMint").onclick=()=>checkout(false);
+    $("#tryShared").onclick=()=>checkout(true);
+  }
   const download=()=>save(result.html,"sound-stamp.html","text/html");
   $("#download").onclick=download;
   $("#proceed").onclick=()=>{

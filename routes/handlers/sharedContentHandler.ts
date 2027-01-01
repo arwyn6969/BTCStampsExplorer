@@ -9,6 +9,8 @@ import { StampController } from "$server/controller/stampController.ts";
 import { RouteType } from "$server/services/infrastructure/cacheService.ts";
 import type { State } from "$types/ui.d.ts";
 import { serverConfig } from "$server/config/config.ts";
+import { getChainId } from "$server/services/chain/chainProfile.ts";
+import { reviewedEcxPlayer } from "$lib/utils/stamps/soundStampCors.ts";
 // import { getBaseUrl } from "$lib/utils/ui/media/imageUtils.ts";
 // import { getMimeType } from "$lib/utils/ui/media/imageUtils.ts";
 
@@ -60,6 +62,24 @@ export async function handleContentRequest(
       ctx.state.baseUrl,
       isFullPath,
     );
+
+    // The recursive player always uses the extensionless /s/<txid> route.
+    // Return fresh headers to avoid forwarding cookies or credential grants.
+    const player = await reviewedEcxPlayer(getChainId(), ctx.url, response);
+    if (player !== null) {
+      return WebResponseUtil.stampResponse(player, "text/javascript", {
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Cross-Origin-Resource-Policy": "cross-origin",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "public, max-age=31536000, immutable, no-transform",
+          "CF-No-Transform": "true",
+          "CF-Rocket-Loader": "false",
+          "CF-Auto-Minify": "false",
+        },
+        immutableBinary: true,
+      });
+    }
 
     // Check if this is a redirect response
     if (response.status === 302 || response.status === 301) {

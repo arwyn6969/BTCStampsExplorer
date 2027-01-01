@@ -91,3 +91,8 @@ dialog p,dialog .switch{margin:16px 0}dialog p{color:#cbc9d3;line-height:1.55}di
 :host([arcade]) #choose{min-height:48px;padding:12px 23px;font-weight:800;font-size:16px}
 :host([arcade].drag) .drop{border-color:var(--green)}
 #shared small{margin:7px 0}#saving{color:var(--accent)}
+
+:host([arcade]) #arcMint{flex:1}
+:host([arcade]) .actions button{font-size:15px;padding-inline:10px}
+:host([arcade]) #tryShared{width:100%;color:var(--accent);margin:5px 0}
+@media(max-width:390px){:host([arcade]) .actions button{font-size:14px;padding-inline:5px}}

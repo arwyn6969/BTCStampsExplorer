@@ -18,7 +18,7 @@ const paths = {
 };
 export const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="${["play","pause"].includes(key)?"currentColor":"none"}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`;
 
-export function layout(native,ecx=false) {
+export function layout(native,ecx=false,arcade=false) {
   const chain=ecx?"eCash (ECX)":"Bitcoin";
   const classic=ecx?"https://ecx.stampchain.io/create/classic":"https://stampchain.io/create/classic";
   return `<link rel="stylesheet" href="${new URL("./studio.css",import.meta.url)}">
@@ -107,13 +107,16 @@ export function layout(native,ecx=false) {
         ${ecx?`<details id="shared" hidden>
           <summary class="split"><span>Recursive preview</span><b id="saving"></b></summary>
           <small id="comparison"></small><small id="amortize"></small>
-          <small>Research only. A shared player would keep the Compact audio and require an ECX viewer. Exports still include the full player.</small>
+          <small>Sharing the player preserves the Compact sound. A recursive eSTAMP depends on a verified copy of that player on ECX.</small>
+          ${arcade?'<button type="button" id="tryShared">Try recursive playback</button>':""}
         </details>`:""}
       </div>
-      <div class="actions line"><button id="proceed" class="accent" disabled>${native?"Review mint":"Export stamp"}</button>
+      <div class="actions line">
+        ${arcade?'<button id="arcMint" class="accent" disabled>Mint on ECX</button>':""}
+        <button id="proceed" class="${arcade?"":"accent"}" disabled>${native?"Review mint":"Export stamp"}</button>
         <button aria-label="Download HTML player" title="Download HTML player" id="download" ${native?"":"hidden"} disabled>${icon("download")}</button>
       </div>
-      ${native?"":'<small class="center">Download HTML for Stampchain Classic</small>'}
+      ${native?"":arcade?'<small class="center">Review the cost before signing in Wonder Wallet.</small>':'<small class="center">Download HTML for Stampchain Classic</small>'}
     </section>
   </div>
   <dialog id="info"><div class="split"><h2>How it works</h2><button class="bare close" aria-label="Close">${icon("close")}</button></div>
@@ -121,7 +124,7 @@ export function layout(native,ecx=false) {
     <p><b>Spectral</b> tracks frequencies and noise. <b>Score</b> finds a tempo, notes and percussion. Both create a synthetic interpretation. Vocals and dense arrangements can change substantially.</p>
     <p>Switch between Original, Score and Spectral as you listen. Selecting an encoder changes the export too. Level matching reduces loudness differences in the comparison only. Tap the preview to hear the actual file.</p>
     <p>Compact and Vinyl play the same music. Vinyl adds CSS artwork and a timeline. Each extra 32 bytes takes another ${chain} data output. The player, music and synth all fit inside one HTML file. It runs offline in browsers with JavaScript and Web Audio. You can download the player and inspect its source.</p>
-    <p>${native?`Review the permanent player, service charge and ${chain} fees before signing in your wallet.`:"Export the HTML, then upload it to Classic to review the actual quote in your wallet."}</p>
+    <p>${native?`Review the permanent player, service charge and ${chain} fees before signing in your wallet.`:"You can export the HTML for Classic. Review the final amount in your wallet before signing."}</p>
     <button id="demo" ${native||ecx?"hidden":""}>Load demo loop</button>
   </dialog>
   <dialog id="code"><div class="split"><h2>Source code</h2><button class="bare close" aria-label="Close">${icon("close")}</button></div>
