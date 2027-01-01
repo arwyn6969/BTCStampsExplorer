@@ -35,7 +35,7 @@ export function CreateStampHeader(
 ) {
   const { navigate } = useSSRSafeNavigation();
   const stampType = active;
-  // Extra creation modes are Bitcoin-only. The remaining option is labelled STAMP.
+  // Use the same creation modes as the current chain’s navigation.
   const chain = getClientChainId();
   const stampTypes = CREATE_STAMP_TYPES.filter((type) =>
     chain !== "ecx" || !isEcxGatedPath(`/create/${type}`)
@@ -53,9 +53,10 @@ export function CreateStampHeader(
       <ModalInfo title="HOW-TO" subtitle="CREATE A SOUND STAMP">
         <p>
           Upload your own audio. Select a section and compare the original with
-          each synth. The title, music data and player go on Bitcoin as a
-          Classic stamp. Check the result and the full cost before signing. A
-          broadcast cannot be undone.
+          each synth. The title, music data and player go on{" "}
+          {chain === "ecx" ? "eCash (ECX)" : "Bitcoin"}{" "}
+          as a Classic stamp. Check the result and the full cost before signing.
+          A broadcast cannot be undone.
         </p>
       </ModalInfo>
     ),

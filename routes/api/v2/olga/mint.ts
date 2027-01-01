@@ -5,7 +5,8 @@ import {
   matchesSoundStampQuote,
   soundStampFee,
 } from "$server/services/validation/soundStampFee.ts";
-import { getChainId } from "$server/services/chain/chainProfile.ts";
+import { chainEnv, getChainId } from "$server/services/chain/chainProfile.ts";
+import { soundStampPsbtMatches } from "$lib/utils/stamps/soundStampReview.ts";
 import { withComposeDeadline } from "$lib/utils/api/composeDeadline.ts";
 import { isUserFundsError } from "$server/services/src20/userFundsError.ts";
 import { FreshContext, Handlers } from "$fresh/server.ts";
@@ -87,8 +88,14 @@ const composeHandler: Handlers<NormalizedMintResponse | { error: string }> = {
 
     let musicFee: ReturnType<typeof soundStampFee> = null;
     if (isSoundStamp(body.filename, decodedFile)) {
-      if (getChainId() !== "bitcoin") {
-        return ApiResponseUtil.badRequest("Sound Stamps require Bitcoin.");
+      // Quotes remain available while the ECX node is in read-only mode.
+      if (
+        getChainId() === "ecx" && !isDryRun &&
+        chainEnv().get("ECX_BROADCAST_ENABLED") !== "true"
+      ) {
+        return ApiResponseUtil.serviceUnavailable(
+          "ECX broadcasting is disabled. You can still export the player.",
+        );
       }
       musicFee = soundStampFee(serverConfig, bitcoin.address.toOutputScript);
       if (!musicFee) {
@@ -291,6 +298,11 @@ const composeHandler: Handlers<NormalizedMintResponse | { error: string }> = {
       }
 
       const psbt = bitcoin.Psbt.fromHex(mint_tx_details.hex);
+      if (musicFee && !soundStampPsbtMatches(getChainId(), psbt)) {
+        return ApiResponseUtil.serviceUnavailable(
+          "The Sound Stamp transaction does not match this network.",
+        );
+      }
       if (
         musicFee &&
         !hasSoundStampPayment(

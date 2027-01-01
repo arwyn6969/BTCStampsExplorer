@@ -37,8 +37,10 @@ function checkDuration(file) {
 function mount(host) {
   const root=host.shadowRoot||host.attachShadow({mode:"open"});
   const native=host.hasAttribute("native");
+  const ecx=host.hasAttribute("ecx"), uploadOnly=native||ecx;
+  const unit=ecx?" szats":" sats", minRate=ecx?1:.1;
   host.textContent="";
-  root.innerHTML=layout(native);
+  root.innerHTML=layout(native,ecx);
   const $=selector=>root.querySelector(selector);
   const all=selector=>Array.from(root.querySelectorAll(selector));
   const frame=$("iframe"), wave=$("#wave"), seek=$("#seek"), file=$("#file");
@@ -190,13 +192,27 @@ function mount(host) {
   }
   const observer=new ResizeObserver(draw);
   observer.observe(wave);
+  let sharedSizes=null, comparisonId=0, service=0;
+  if(ecx && !native && host.hasAttribute("arcade")){
+    fetch("/api/ecx/music-fee",{credentials:"omit",redirect:"error",cache:"no-store"})
+      .then(r=>r.ok?r.json():null)
+      .then(config=>{
+        if(!host.isConnected||!root.contains(frame)||config?.chain!=="ecx"||
+           !Number.isSafeInteger(config.fee)||config.fee<=0||config.fee>100000000)return;
+        service=config.fee;
+        $("#operator").hidden=false;
+        $("#service").textContent=fmt(service)+unit;
+        $("#feeNote").textContent="Includes the published Stampchain fee. Confirm in ECX Classic.";
+        estimate();
+      }).catch(()=>{ /* Keep network and output costs available offline. */ });
+  }
   function estimate(){
     const n=result?bytes(result.html):0;
-    const rate=clamp(Number($("#rate").value)||1,.1,1000);
+    const rate=clamp(Number($("#rate").value)||1,minRate,1000);
     const x=cost(n,rate);
     $("#format").textContent=(mode==="score"?"Score":"Spectral")+" stamp";
     $("#outputs").textContent=n?fmt(x.outputs)+" data outputs":"Data outputs";
-    $("#chunk").textContent="Each additional 32 bytes costs about "+fmt(Math.round(333+43*rate))+" sats.";
+    $("#chunk").textContent="Each additional 32 bytes costs about "+fmt(Math.round(333+43*rate))+unit+".";
     $(".breakdown").style.visibility=n?"visible":"hidden";
     ["music","synth","player"].forEach((key,index)=>{
       const size=result?.[key]||0;
@@ -205,17 +221,37 @@ function mount(host) {
     });
     const diff=n?cost(result.large,rate).subtotal-cost(result.small,rate).subtotal:0;
     $("#artCost").textContent=n
-      ? "Vinyl adds "+fmt(result.large-result.small)+" B (≈ "+fmt(diff)+" sats). "+
+      ? "Vinyl adds "+fmt(result.large-result.small)+" B (≈ "+fmt(diff)+unit+"). "+
         (result.large>Math.min(limit,target)?"Raise the size limit to use it.":"Same audio.")
       :"";
     $("#bytes").textContent=n?fmt(n)+" B":"—";
-    $("#estimate").textContent=n?"≈ "+fmt(x.subtotal)+" sats":"—";
-    $("#dust").textContent=n?fmt(x.dust)+" sats":"—";
-    $("#network").textContent=n?fmt(x.miner)+" sats":"—";
+    $("#costLabel").textContent=service?"Estimated total":"Dust + network";
+    $("#estimate").textContent=n?"≈ "+fmt(x.subtotal+service)+unit:"—";
+    $("#dust").textContent=n?fmt(x.dust)+unit:"—";
+    $("#network").textContent=n?fmt(x.miner)+unit:"—";
+    if(!ecx)return;
+    $("#shared").hidden=!n||!sharedSizes;
+    if(!n||!sharedSizes)return;
+    const child=cost(sharedSizes.child,rate), parent=cost(sharedSizes.parent,rate);
+    const compact=cost(result.small,rate);
+    const saved=compact.subtotal-child.subtotal;
+    $("#saving").textContent=saved>0?"Save "+fmt(saved)+unit:"No saving";
+    $("#comparison").textContent="Compact "+fmt(result.small)+" B → "+fmt(sharedSizes.child)+" B per track. "+fmt(compact.outputs)+" → "+fmt(child.outputs)+" outputs.";
+    $("#amortize").textContent="The shared player adds "+fmt(sharedSizes.parent)+" B once."+(saved>0?" Break-even at "+fmt(Math.ceil((parent.subtotal+service)/saved))+" similar tracks"+(service?", assuming the same service fee per mint.":" before service fees."):"");
+  }
+  function compareShared(cfg){
+    sharedSizes=null;
+    if(!ecx)return;
+    const snapshot=result, ticket=++comparisonId;
+    import("./recursive.js").then(({measure})=>{
+      if(result!==snapshot||comparisonId!==ticket)return;
+      sharedSizes=measure(cfg);
+      estimate();
+    }).catch(()=>{ /* Optional comparison never blocks the standalone export. */ });
   }
   $("#rate").oninput=estimate;
   $("#rate").onchange=()=>{
-    $("#rate").value=clamp(+$("#rate").value||1,.1,1000);estimate();
+    $("#rate").value=clamp(+$("#rate").value||1,minRate,1000);estimate();
   };
   function spec(){
     return {title:label(),mode,mix,target,ink,repeat,bpm:+$("#bpm").value||0};
@@ -234,6 +270,7 @@ function mount(host) {
     choose("#style",vinyl?1:0);
     const selected=vinyl?art:compact;
     Object.assign(result,selected,{small:compact.total,large:art.total});
+    compareShared(cfg);
     const valid=selected.total<=cap;
     if(!valid){showError("Shorten the title or increase the size limit.");
       $("#status").textContent="Over the size limit";}
@@ -359,7 +396,7 @@ function mount(host) {
     const id=++loadId;
     for(const dialog of all("dialog[open]"))dialog.close();
     const demo=!input;
-    if(native&&demo)return;
+    if(uploadOnly&&demo)return;
     $(".drop").hidden=true; $(".workspace").hidden=false;
     loading=true;controls(true);showError();
     invalidate(demo?"Loading demo…":"Reading audio…");
@@ -401,7 +438,7 @@ function mount(host) {
       $("#fileName").textContent="Choose a track";$("#meta").textContent="WAV, MP3, FLAC or M4A";
       $("#status").textContent="Upload a song to start";
       $("canvas").width=0;$("#ticks").replaceChildren();$("#duration").textContent="0:00";
-      if(native){$(".drop").hidden=false;$(".workspace").hidden=true;}
+      if(uploadOnly){$(".drop").hidden=false;$(".workspace").hidden=true;}
       showError(e instanceof DOMException?"Could not decode this track. Try a WAV or MP3 file.":e.message);
     }
   }
@@ -414,7 +451,7 @@ function mount(host) {
     if(e.dataTransfer.files[0])read(e.dataTransfer.files[0]);
   };
   $("#help").onclick=()=>$("#info").showModal();
-  if(!native)$("#demo").onclick=()=>{$("#info").close();read();};
+  if(!uploadOnly)$("#demo").onclick=()=>{$("#info").close();read();};
   all(".close").forEach(b=>b.onclick=()=>b.closest("dialog").close());
   function code(i){
     const data=result.data;
@@ -464,7 +501,7 @@ function mount(host) {
     $("#release").close();
     host.dispatchEvent(new CustomEvent("soundstampquote",{detail:result.html}));
   };
-  if(native){
+  if(uploadOnly){
     controls(true); $(".drop").hidden=false; $(".workspace").hidden=true;
     $("#choose").onclick=()=>file.click();
   }else read();

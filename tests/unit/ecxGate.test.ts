@@ -41,7 +41,6 @@ Deno.test("isEcxGatedPath: indexes and /howto, not details or the leaderboard", 
       "/src20",
       "/create/posh",
       "/create/recursive",
-      "/create/music",
       "/media",
       "/faq",
       "/presskit",
@@ -60,6 +59,8 @@ Deno.test("isEcxGatedPath: indexes and /howto, not details or the leaderboard", 
       "/src20foo",
       "/collection/posh",
       "/create/classic",
+      "/create/music",
+      "/create/music/?track=test",
       "/create",
       "/explorer",
       "/about",
@@ -86,7 +87,11 @@ Deno.test("navForChain: ECX rewrites Create and drops gated and hidden links", (
   ]);
   const create = links[0];
   assertEquals(create?.title, "Create");
-  assert(!("subLinks" in (create ?? {})), "Create has no dropdown");
+  assert(create && "subLinks" in create);
+  assertEquals(create.subLinks.map((item) => item.href), [
+    "/create/classic",
+    "/create/music",
+  ]);
   assertEquals(
     links.find((link) => link.href === "/leaderboard")?.title,
     "Leaderboard",

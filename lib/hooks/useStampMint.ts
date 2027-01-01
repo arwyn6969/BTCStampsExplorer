@@ -4,7 +4,15 @@
  * editions / lock / CPID state, fee sync, progressive fee estimation and the
  * mint -> sign -> broadcast flow. The caller supplies the file payload.
  */
-import { txExplorerUrl } from "$lib/utils/chain/clientChain.ts";
+import {
+  getClientChainId,
+  txExplorerUrl,
+} from "$lib/utils/chain/clientChain.ts";
+import { getPageChain } from "$lib/utils/minting/broadcast.ts";
+import {
+  soundStampNetworkMatches,
+  verifyEcxSoundStampBroadcast,
+} from "$lib/utils/stamps/soundStampReview.ts";
 import { useConfig } from "$client/hooks/useConfig.ts";
 import { walletContext } from "$client/wallet/wallet.ts";
 import { getWalletProvider } from "$client/wallet/walletHelper.ts";
@@ -69,6 +77,12 @@ export function useStampMint(options: UseStampMintOptions) {
   } = options;
 
   const { config, isLoading: isConfigLoading } = useConfig<Config>();
+  const reviewChain = options.reviewTransaction
+    ? getClientChainId()
+    : undefined;
+  const networkReady = !reviewChain ||
+    soundStampNetworkMatches(reviewChain, getPageChain(), config);
+  const minimumRate = reviewChain === "ecx" ? 1 : MIN_FEE_RATE;
   const { wallet, isConnected } = walletContext;
   const address = isConnected ? wallet.address : undefined;
   const { fees, loading: feesLoading } = useFees();
@@ -100,8 +114,8 @@ export function useStampMint(options: UseStampMintOptions) {
     feeRate: isSubmitting ? 0 : fee, // Disable by setting feeRate to 0 during submission
     walletAddress: wallet?.address || "",
     isConnected: !!wallet && !isSubmitting,
-    isSubmitting: isSubmitting || pauseEstimation,
-    ...(payload
+    isSubmitting: isSubmitting || pauseEstimation || !networkReady,
+    ...(payload && networkReady
       ? {
         file: payload.file,
         filename: payload.filename,
@@ -130,14 +144,14 @@ export function useStampMint(options: UseStampMintOptions) {
   useEffect(() => {
     if (fees && !feesLoading) {
       const recommended = fees.recommendedFee;
-      if (recommended != null && recommended >= MIN_FEE_RATE) {
+      if (recommended != null && recommended >= minimumRate) {
         setFee(recommended);
       }
     }
     if (typeof fees?.btcPrice === "number" && fees.btcPrice > 0) {
       setBTCPrice(fees.btcPrice);
     }
-  }, [fees, feesLoading]);
+  }, [fees, feesLoading, minimumRate]);
 
   // Validate the connected wallet address type for minting
   useEffect(() => {
@@ -165,7 +179,7 @@ export function useStampMint(options: UseStampMintOptions) {
 
   /* ===== INPUT HANDLERS ===== */
   const handleChangeFee = (newFee: number) => {
-    setFee(Math.max(newFee, MIN_FEE_RATE));
+    setFee(Math.max(newFee, minimumRate));
   };
 
   const handleIssuanceChange = (e: Event) => {
@@ -206,7 +220,7 @@ export function useStampMint(options: UseStampMintOptions) {
     setExactFeeDetails(null);
     const recommended = fees?.recommendedFee;
     setFee(
-      recommended != null && recommended >= MIN_FEE_RATE
+      recommended != null && recommended >= minimumRate
         ? recommended
         : DEFAULT_FEE_RATE,
     );
@@ -345,7 +359,9 @@ export function useStampMint(options: UseStampMintOptions) {
       return;
     }
 
-    /* ----- Standard: the wallet already broadcast ----- */
+    if (reviewChain === "ecx") verifyEcxSoundStampBroadcast(result);
+
+    /* ----- Broadcast result ----- */
     if (result.txid) {
       const txid = result.txid;
       const txUrl = txExplorerUrl(txid);
@@ -385,6 +401,10 @@ export function useStampMint(options: UseStampMintOptions) {
       return;
     }
     if (isSubmitting) return;
+    if (!networkReady) {
+      setApiError("Could not verify this network. Refresh before minting.");
+      return;
+    }
     if (options.reviewTransaction && !tosAgreed) {
       setApiError("Review and accept the terms before signing.");
       return;
@@ -453,6 +473,7 @@ export function useStampMint(options: UseStampMintOptions) {
   return {
     variant,
     config,
+    networkReady,
     isConfigLoading,
     isConnected,
     wallet,

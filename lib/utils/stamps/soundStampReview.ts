@@ -5,6 +5,51 @@ import {
 } from "$lib/utils/data/binary/baseUtils.ts";
 import type { NormalizedMintResponse } from "$types/api.d.ts";
 import type { StampMintRequest } from "$lib/utils/stamps/mintHelpers.ts";
+import type { SignPSBTResult } from "$types/src20.d.ts";
+import {
+  type ChainId,
+  ECX_REPLAY_LOCKTIME,
+  isReplayProtected,
+  SEQUENCE_FINAL,
+} from "$server/services/chain/chainProfile.ts";
+
+/** The header, wallet routing attribute and this origin's /config must agree. */
+export function soundStampNetworkMatches(
+  chain: ChainId,
+  page: ChainId,
+  config: object | null | undefined,
+): boolean {
+  if (!config || chain !== page) return false;
+  // Bitcoin's existing /config response omits CHAIN.
+  return ("CHAIN" in config ? config.CHAIN : "bitcoin") === chain;
+}
+
+/** Check the unsigned PSBT on both sides before offering it to a wallet. */
+export function soundStampPsbtMatches(
+  chain: ChainId,
+  psbt: {
+    locktime: number;
+    txInputs: readonly { sequence?: number | undefined }[];
+  },
+): boolean {
+  if (chain === "bitcoin") return psbt.locktime !== ECX_REPLAY_LOCKTIME;
+  return isReplayProtected({
+    locktime: psbt.locktime,
+    ins: psbt.txInputs.map(({ sequence }) => ({
+      sequence: sequence ?? SEQUENCE_FINAL,
+    })),
+  });
+}
+
+/** The wallet can sign successfully even when the ECX node rejects the handoff. */
+export function verifyEcxSoundStampBroadcast(result: SignPSBTResult): void {
+  if (result.error) throw new Error(result.error);
+  if (!result.signed || !result.txid || !/^[0-9a-f]{64}$/i.test(result.txid)) {
+    throw new Error(
+      "ECX broadcast unconfirmed. Check your wallet history before retrying.",
+    );
+  }
+}
 
 export interface StampOutput {
   value: bigint;

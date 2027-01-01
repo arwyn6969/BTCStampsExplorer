@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { address, Psbt, Transaction } from "bitcoinjs-lib";
 import { useStampMint } from "$lib/hooks/useStampMint.ts";
+import { getClientChainId } from "$lib/utils/chain/clientChain.ts";
+import { getPageChain } from "$lib/utils/minting/broadcast.ts";
 import {
   MAX_STAMP_FILE_BYTES,
   type StampMintRequest,
   textToBase64,
   utf8ByteLength,
 } from "$lib/utils/stamps/mintHelpers.ts";
-import { verifySoundStamp } from "$lib/utils/stamps/soundStampReview.ts";
+import {
+  soundStampPsbtMatches,
+  verifySoundStamp,
+} from "$lib/utils/stamps/soundStampReview.ts";
 import { parseServiceFeeSats } from "$lib/utils/performance/fees/fee-estimation-utils.ts";
 import type { NormalizedMintResponse } from "$types/api.d.ts";
 import {
@@ -19,9 +24,14 @@ import {
 function confirmSpend(
   response: NormalizedMintResponse,
   request: StampMintRequest,
+  chain: ReturnType<typeof getClientChainId>,
 ) {
   if (!request.sourceWallet || !request.service_fee_address) return false;
   const psbt = Psbt.fromHex(response.hex);
+  if (
+    chain !== getPageChain() || chain !== getClientChainId() ||
+    !soundStampPsbtMatches(chain, psbt)
+  ) throw new Error("Transaction network mismatch. Refresh before minting.");
   const inputs = psbt.data.inputs.map((input, i) => {
     if (input.witnessUtxo) return input.witnessUtxo;
     if (input.nonWitnessUtxo) {
@@ -38,14 +48,20 @@ function confirmSpend(
     address.toOutputScript(request.sourceWallet),
     address.toOutputScript(request.service_fee_address),
   );
+  const ecx = chain === "ecx";
+  const unit = ecx ? "szats" : "sats";
   return globalThis.confirm([
-    "Publish this Sound Stamp permanently on Bitcoin?",
+    ecx
+      ? "Publish this Sound eSTAMP permanently on eCash (ECX)?"
+      : "Publish this Sound Stamp permanently on Bitcoin?",
     `Editions ${request.qty} · ${request.locked ? "Locked" : "Unlocked"}`,
-    `Data outputs ${bill.dust} sats`,
-    `Mining fee ${bill.miner} sats`,
-    `Stampchain fee ${bill.fee} sats to ${request.service_fee_address}`,
-    `Total spend ${bill.total.toLocaleString("en-US")} sats`,
-    "Your wallet will ask you to sign and broadcast.",
+    `Data outputs ${bill.dust} ${unit}`,
+    `Mining fee ${bill.miner} ${unit}`,
+    `Stampchain fee ${bill.fee} ${unit} to ${request.service_fee_address}`,
+    `Total spend ${bill.total.toLocaleString("en-US")} ${unit}`,
+    ecx
+      ? "Your wallet signs. Stampchain sends the transaction to its ECX node."
+      : "Your wallet will ask you to sign and broadcast.",
   ].join("\n"));
 }
 
@@ -58,6 +74,9 @@ interface ReviewProps {
 // Mount only after the user authorises sending the HTML for fee estimation.
 function Review({ html, onEdit, onSuccess }: ReviewProps) {
   const size = utf8ByteLength(html);
+  const chain = getClientChainId();
+  const ecx = chain === "ecx";
+  const unit = ecx ? "szats" : "sats";
   const mint = useStampMint({
     variant: "classic",
     payload: {
@@ -65,11 +84,13 @@ function Review({ html, onEdit, onSuccess }: ReviewProps) {
       filename: "sound-stamp.html",
       fileSize: size,
     },
-    reviewTransaction: confirmSpend,
+    reviewTransaction: (response, request) =>
+      confirmSpend(response, request, chain),
     onSuccess,
   });
   const fee = parseServiceFeeSats(mint.config?.MINTING_SERVICE_FEE);
-  const ready = fee > 0 && !!mint.config?.MINTING_SERVICE_FEE_ADDRESS;
+  const ready = mint.networkReady && fee > 0 &&
+    !!mint.config?.MINTING_SERVICE_FEE_ADDRESS;
   return (
     <div class="w-full">
       <button
@@ -81,7 +102,7 @@ function Review({ html, onEdit, onSuccess }: ReviewProps) {
         Back to editor
       </button>
       <CreateStampLayout
-        title="SOUND STAMP"
+        title={ecx ? "SOUND eSTAMP" : "SOUND STAMP"}
         sidebar={ready
           ? (
             <StampMintPanel
@@ -95,6 +116,8 @@ function Review({ html, onEdit, onSuccess }: ReviewProps) {
             <p role="status">
               {mint.isConfigLoading
                 ? "Checking service fee…"
+                : !mint.networkReady
+                ? "Could not verify this network. Refresh before minting."
                 : "Paid minting is unavailable. You can still export HTML."}
             </p>
           )}
@@ -107,8 +130,9 @@ function Review({ html, onEdit, onSuccess }: ReviewProps) {
             srcDoc={html}
           />
           <p>
-            {size.toLocaleString("en-US")} bytes · Bitcoin
-            {ready && ` · ${fee.toLocaleString("en-US")} sats service fee`}
+            {size.toLocaleString("en-US")} bytes ·{" "}
+            {ecx ? "eCash (ECX)" : "Bitcoin"}
+            {ready && ` · ${fee.toLocaleString("en-US")} ${unit} service fee`}
           </p>
         </div>
       </CreateStampLayout>
@@ -128,11 +152,17 @@ export function CreateStampMusicContent() {
     // Loading as a static module avoids Fresh bundler transforms.
     const studio = document.createElement("sound-studio");
     studio.setAttribute("native", "");
+    const chain = getPageChain();
+    if (chain === "ecx") studio.setAttribute("ecx", "");
     const script = document.createElement("script");
     script.type = "module";
     script.src = "/sound-stamps/studio.js";
     script.onerror = () => setMessage("Could not load the studio. Refresh.");
     const onQuote = (event: Event) => {
+      if (chain !== getClientChainId() || chain !== getPageChain()) {
+        setMessage("Could not verify this network. Refresh before minting.");
+        return;
+      }
       const value: unknown = (event as CustomEvent).detail;
       if (
         typeof value !== "string" ||

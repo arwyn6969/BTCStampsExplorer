@@ -458,12 +458,18 @@ export default function Home({ data }: PageProps<HomePageData>) {
         {/* ===== NON-CRITICAL CONTENT ===== */
         }
         {ecxView && (
-          <div class="flex justify-center w-full">
+          <div class="flex flex-wrap items-center justify-center gap-4 w-full">
             <EcxHistorySelector
               view={ecxView.view}
               nativeHref={ecxView.nativeHref}
               inheritedHref={ecxView.inheritedHref}
             />
+            <a
+              class="text-sm font-semibold text-color-primary-400 hover:underline"
+              href="/create/music"
+            >
+              Create a Sound eSTAMP →
+            </a>
           </div>
         )}
         <div style="content-visibility: auto; contain-intrinsic-size: 0 1240px;">

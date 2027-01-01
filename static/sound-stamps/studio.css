@@ -77,3 +77,17 @@ dialog p,dialog .switch{margin:16px 0}dialog p{color:#cbc9d3;line-height:1.55}di
 @media(max-width:1080px){.sizes{flex-wrap:wrap}#sizes button{padding:6px 8px}#listen button{padding:6px 10px}}
 @media(max-width:640px){.transport{gap:12px}.transport .switch{margin-left:auto}#listen button{padding:6px 9px}.match{margin-top:11px}#sizes{width:100%}#sizes button{flex:1;padding:5px 2px}.result .paper iframe{max-width:225px}}
 @media(max-width:504px){.transport .switch{width:100%}#listen button{flex:1}.transport>.line{width:100%}.time{margin-left:auto;font-size:14px}.match{justify-content:flex-start}.pieces b{margin-left:0}.sizes{display:grid;grid-template-columns:minmax(0,1fr)}.paper iframe{max-width:100%}}
+:host([ecx]){--accent:var(--color-primary-400,#ffbd68)}
+:host([arcade]){--accent:var(--green,#c4f763);font-family:var(--sans,Arial,sans-serif)}
+:host([arcade]) .top{color:var(--ink);margin-bottom:20px}
+:host([arcade]) .top p{color:var(--ink);font-family:var(--sans);opacity:.86}
+:host([arcade]) h1{font:400 clamp(32px,4.8vw,62px)/1 var(--display);letter-spacing:-.065em}
+:host([arcade]) .drop{border:2px solid var(--ink);box-shadow:5px 5px 0 var(--shadow);background-color:#1b201a;background-image:radial-gradient(#dafec31b 1px,transparent 1.3px)}
+:host([arcade]) #help{background:transparent;color:var(--ink);border-color:var(--line)}
+:host([arcade]) .privacy{color:var(--ink)}
+:host([arcade]) .drop h2{font:400 26px/1.2 var(--display);letter-spacing:-.045em}
+:host([arcade]) .drop p{color:#deddd5}
+:host([arcade]) .drop small{color:#bbbfb3}
+:host([arcade]) #choose{min-height:48px;padding:12px 23px;font-weight:800;font-size:16px}
+:host([arcade].drag) .drop{border-color:var(--green)}
+#shared small{margin:7px 0}#saving{color:var(--accent)}

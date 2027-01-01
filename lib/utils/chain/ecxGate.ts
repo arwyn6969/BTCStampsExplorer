@@ -22,7 +22,6 @@ export const ECX_GATED_EXACT: ReadonlySet<string> = new Set([
   "/src20",
   "/create/posh",
   "/create/recursive",
-  "/create/music",
   "/media",
   "/faq",
   "/presskit",
@@ -49,13 +48,14 @@ export const ECX_HIDDEN_TOOL_GROUPS: ReadonlySet<string> = new Set([
 /** Create-page selector labels on ECX. The option value stays the route name. */
 export const ECX_CREATE_TYPE_LABELS: Readonly<Record<string, string>> = {
   classic: "STAMP",
+  music: "MUSIC",
 };
 
 const CREATE_CLASSIC_HREF = "/create/classic";
 
 /**
  * Nav entries rewritten on ECX before hidden and gated links are dropped.
- * `/create` becomes a plain link to classic, with no dropdown.
+ * `/create` points to Classic and retains the available creation modes.
  */
 const ECX_NAV_REWRITES: ReadonlyArray<{
   from: string;
@@ -65,7 +65,7 @@ const ECX_NAV_REWRITES: ReadonlyArray<{
   {
     from: CREATE_NAV_HREF,
     href: CREATE_CLASSIC_HREF,
-    dropSubLinks: true,
+    dropSubLinks: false,
   },
 ];
 

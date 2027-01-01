@@ -9,7 +9,16 @@ import * as bitcoin from "bitcoinjs-lib";
 import { Buffer } from "node:buffer";
 import { FileToAddressUtils } from "$lib/utils/bitcoin/encoding/fileToAddressUtils.ts";
 import { arc4 } from "$lib/utils/bitcoin/minting/transactionUtils.ts";
-import { verifySoundStamp } from "$lib/utils/stamps/soundStampReview.ts";
+import {
+  soundStampNetworkMatches,
+  soundStampPsbtMatches,
+  verifyEcxSoundStampBroadcast,
+  verifySoundStamp,
+} from "$lib/utils/stamps/soundStampReview.ts";
+import {
+  ECX_REPLAY_LOCKTIME,
+  SEQUENCE_FINAL,
+} from "$server/services/chain/chainProfile.ts";
 import { handler as config } from "$routes/config.ts";
 import { handler as mint } from "$routes/api/v2/olga/mint.ts";
 import { convert } from "$/static/sound-stamps/convert.js";
@@ -76,6 +85,33 @@ async function post(fields: Record<string, unknown> = {}) {
   return await mint.POST!(req, {} as never);
 }
 
+Deno.test("Sound Stamp review requires agreement with the wallet network and /config", () => {
+  const ecx = { CHAIN: "ecx" };
+  assert(soundStampNetworkMatches("bitcoin", "bitcoin", {}));
+  assert(soundStampNetworkMatches("ecx", "ecx", ecx));
+  assert(!soundStampNetworkMatches("bitcoin", "bitcoin", ecx));
+  assert(!soundStampNetworkMatches("ecx", "bitcoin", ecx));
+  assert(!soundStampNetworkMatches("bitcoin", "ecx", {}));
+  assert(!soundStampNetworkMatches("ecx", "ecx", {}));
+  assert(!soundStampNetworkMatches("ecx", "ecx", null));
+  assert(!soundStampNetworkMatches("ecx", "ecx", { CHAIN: "other" }));
+});
+
+Deno.test("ECX Sound eSTAMP requires a node transaction ID after signing", () => {
+  const txid = "ab".repeat(32);
+  verifyEcxSoundStampBroadcast({ signed: true, txid });
+  assertThrows(() => verifyEcxSoundStampBroadcast({ signed: true }));
+  assertThrows(() =>
+    verifyEcxSoundStampBroadcast({ signed: true, txid: "bad" })
+  );
+  assertThrows(() =>
+    verifyEcxSoundStampBroadcast({
+      signed: true,
+      error: "ECX node unavailable",
+    })
+  );
+});
+
 Deno.test("Sound Stamp quote, unsigned PSBT and payment guard", async () => {
   const settings: Record<string, string> = {
     CHAIN: "bitcoin",
@@ -125,6 +161,8 @@ Deno.test("Sound Stamp quote, unsigned PSBT and payment guard", async () => {
       assertEquals(res.status, 200, JSON.stringify(body));
       assertEquals(body.is_estimate, false);
       const psbt = bitcoin.Psbt.fromHex(body.hex);
+      assert(soundStampPsbtMatches("bitcoin", psbt));
+      assert(!soundStampPsbtMatches("ecx", psbt));
       assertEquals(psbt.inputCount, 1);
       assertEquals(body.txDetails[0].signingIndex, 0);
       const outputs = psbt.txOutputs;
@@ -168,9 +206,6 @@ Deno.test("Sound Stamp quote, unsigned PSBT and payment guard", async () => {
     ) {
       assertEquals((await post(bad)).status, 400);
     }
-    settings.CHAIN = "ecx";
-    assertEquals((await post()).status, 400);
-    settings.CHAIN = "bitcoin";
     settings.MINTING_SERVICE_FEE = "";
     assertEquals((await post()).status, 503);
     assertEquals(compose.calls.length, attempts);
@@ -193,6 +228,111 @@ Deno.test("Sound Stamp quote, unsigned PSBT and payment guard", async () => {
       StampCreationService,
       "createStampIssuance",
       (params) => build({ ...params, service_fee: 999 }),
+    );
+    try {
+      const refused = await post(quote);
+      assertEquals(refused.status, 503);
+      assert(!("hex" in await refused.json()));
+    } finally {
+      broken.restore();
+    }
+  } finally {
+    compose.restore();
+    name.restore();
+    env.restore();
+  }
+});
+
+Deno.test("ECX Sound eSTAMP uses its own quote and requires a replay-protected PSBT", async () => {
+  const ecxRecipient = bitcoin.payments.p2wpkh({
+    hash: new Uint8Array(20).fill(5),
+  }).address!;
+  const settings: Record<string, string> = {
+    CHAIN: "ecx",
+    ECX_BROADCAST_ENABLED: "false",
+    MINTING_SERVICE_FEE: "2500",
+    MINTING_SERVICE_FEE_ADDRESS: ecxRecipient,
+    MINTING_SERVICE_FEE_FIXED_SATS: "800",
+  };
+  const originalGet = Deno.env.get.bind(Deno.env);
+  const env = stub(Deno.env, "get", (key) => settings[key] ?? originalGet(key));
+  const name = stub(
+    StampValidationService,
+    "validateAndPrepareAssetName",
+    () => Promise.resolve("A1234567890123456789"),
+  );
+  const compose = stub(
+    StampCreationService,
+    "createIssuanceTransaction",
+    () => Promise.resolve(issuanceFixture()),
+  );
+  try {
+    const response = await config.GET!(
+      new Request("http://localhost/config"),
+      {} as never,
+    );
+    const values = await response.json();
+    assert(soundStampNetworkMatches("ecx", "ecx", values));
+    const quote = {
+      service_fee: values.MINTING_SERVICE_FEE,
+      service_fee_address: values.MINTING_SERVICE_FEE_ADDRESS,
+    };
+    assertEquals(quote, {
+      service_fee: "2500",
+      service_fee_address: ecxRecipient,
+    });
+
+    // The flag is a local fixture. No wallet, node or broadcast is involved.
+    const estimate = await (await post({ dryRun: true })).json();
+    assertEquals(estimate.hex, "");
+    assertEquals(estimate.total_output_value, estimate.total_dust_value + 2500);
+    const attempts = compose.calls.length;
+    assertEquals((await post(quote)).status, 503);
+    settings.ECX_BROADCAST_ENABLED = "true";
+    assertEquals(
+      (await post({ ...quote, service_fee_address: recipient })).status,
+      400,
+    );
+    settings.MINTING_SERVICE_FEE_ADDRESS = "";
+    assertEquals((await post()).status, 503);
+    assertEquals(compose.calls.length, attempts);
+    settings.MINTING_SERVICE_FEE_ADDRESS = ecxRecipient;
+
+    const res = await post(quote);
+    const body = await res.json();
+    assertEquals(res.status, 200, JSON.stringify(body));
+    const psbt = bitcoin.Psbt.fromHex(body.hex);
+    assertEquals(psbt.locktime, ECX_REPLAY_LOCKTIME);
+    assert(soundStampPsbtMatches("ecx", psbt));
+    assert(!soundStampPsbtMatches("bitcoin", psbt));
+    assertEquals(psbt.txOutputs.at(-2)?.address, ecxRecipient);
+    assertEquals(psbt.txOutputs.at(-2)?.value, 2500n);
+    assertEquals(psbt.txOutputs.at(-1)?.address, source);
+    const bill = verifySoundStamp(
+      body,
+      { ...requestBody, ...quote },
+      psbt.data.inputs.map((input) => input.witnessUtxo!),
+      psbt.txOutputs,
+      bitcoin.address.toOutputScript(source),
+      bitcoin.address.toOutputScript(ecxRecipient),
+    );
+    assertEquals(bill.total, body.input_value - body.change_value);
+    psbt.setInputSequence(0, SEQUENCE_FINAL);
+    assert(!soundStampPsbtMatches("ecx", psbt));
+
+    // Simulate the builder losing its marker. Do not return a signable PSBT.
+    const build = StampCreationService.createStampIssuance.bind(
+      StampCreationService,
+    );
+    const broken = stub(
+      StampCreationService,
+      "createStampIssuance",
+      async (params) => {
+        const result = await build(params);
+        const unsafe = bitcoin.Psbt.fromHex(result.hex!);
+        unsafe.setLocktime(0);
+        return { ...result, hex: unsafe.toHex() };
+      },
     );
     try {
       const refused = await post(quote);
