@@ -71,8 +71,7 @@ const subNavLinks: NavLink[] = [
 
 export function MenuButton({ onOpenDrawer }: MenuButtonProps) {
   const [currentPath, setCurrentPath] = useState<string | null>(null);
-  // Bitcoin returns the module arrays themselves. ECX drops gated links
-  // and turns Create into a plain link to /create/classic.
+  // ECX keeps only available sections and creation modes in the drawer.
   const chain = getClientChainId();
   const links = navForChain(navLinks, chain);
   const subs = navForChain(subNavLinks, chain);

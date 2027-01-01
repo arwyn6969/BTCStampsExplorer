@@ -98,9 +98,9 @@ export function Header({ chain }: HeaderProps = {}) {
   // chain here, during render, reaches every island hydrated after it.
   setClientChain(chain);
   const brand = getChainBrand(chain?.CHAIN);
-  // Bitcoin returns desktopNavLinks itself. ECX drops gated links and turns
-  // Create into a plain link to /create/classic (no dropdown).
+  // Filter the hover menu as well as the top-level links on ECX.
   const pillLinks = navForChain(desktopNavLinks, chain?.CHAIN);
+  const createLinks = navForChain(CREATE_NAV_LINKS, chain?.CHAIN);
   const [open, setOpen] = useState(false);
   const [currentPath, setCurrentPath] = useState<string | null>(null);
   const [drawerContent, setDrawerContent] = useState<
@@ -836,7 +836,7 @@ export function Header({ chain }: HeaderProps = {}) {
           >
             <div class="flex flex-col space-y-1 text-left">
               <h6 class={`${eyebrowNeutral} -my-0.5`}>STAMP</h6>
-              {CREATE_NAV_LINKS.map((link) => (
+              {createLinks.map((link) => (
                 <a
                   key={link.href}
                   href={link.href}

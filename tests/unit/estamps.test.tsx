@@ -762,6 +762,7 @@ Deno.test({
       assert(!header.includes('href="/marketplace"'));
       assert(!header.includes('href="/collection"'));
       assert(!header.includes('href="/src20"'));
+      assert(header.includes('href="/create/music"'));
       assert(!header.includes("/create/posh"));
       assert(!header.includes("/create/recursive"));
       assert(!header.includes('aria-label="Search"'));
@@ -781,6 +782,7 @@ Deno.test({
       assert(about.includes(">CONTACT<"));
       assert(!about.includes("bc1qe5sz3mt4a3e57n8e39pprval4qe0xdrkzew203"));
       assert(create.includes(">STAMP<"));
+      assert(create.includes(">MUSIC<"));
       assert(!create.includes(">CLASSIC<"));
       assert(!create.includes(">POSH<"));
       assert(!create.includes(">RECURSIVE<"));
@@ -790,11 +792,12 @@ Deno.test({
   },
 });
 
-Deno.test("bitcoin: create selector still offers classic, posh and recursive", () => {
+Deno.test("bitcoin: create selector offers classic, posh, recursive and music", () => {
   clientChain.setClientChain(null);
   const html = renderToString(h(CreateStampHeader, { active: "classic" }));
   assert(html.includes(">CLASSIC<"));
   assert(html.includes(">POSH<"));
   assert(html.includes(">RECURSIVE<"));
+  assert(html.includes(">MUSIC<"));
   assert(!html.includes(">STAMP<"));
 });

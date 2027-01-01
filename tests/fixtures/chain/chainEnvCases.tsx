@@ -315,6 +315,7 @@ if (!isEcx) {
             "/explorer",
             "/leaderboard",
             "/create/classic",
+            "/create/music",
             "/about",
           ]
         ) {

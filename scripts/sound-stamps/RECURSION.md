@@ -21,6 +21,21 @@ The eight-second Midnight Dub fixture has 128,000 mono samples at 16 kHz. Both p
 
 One parent supporting both modes costs **3,659 bytes and 115 outputs** once. The shared builder estimates 43,432 szats for the parent with one input and change, 333 szats per data output and a fee rate of 1 szat/vB. That pays back after four Score or two Spectral exports like these, before service charges. A dedicated Score player costs 1,654 bytes and a dedicated Spectral player costs 2,824 bytes. Actual quotes and savings depend on the encoded song and wallet.
 
+## Arcade and browser checks
+
+[Arcade](https://arcade.arwyn.party/#/music) measures the proposed child layout locally. Its fixed-length transaction reference and integrity digest occupy the same number of bytes as the offline test output. No child is exported. The preview derives break-even from the chosen fee rate, number of 32-byte outputs and the current ECX service fee when available.
+
+Uploading the eight-second WAV through the public page gave a slightly different result from using the raw PCM fixture above. The browser decodes and resamples the WAV and uses its own filename as the title. At 1 szat/vB and a 7,500-szat service fee, the studio showed these estimates.
+
+| Mode | Standalone bytes | Shared bytes | Standalone szats | Saved per track | Break-even |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Score | 1,976 | 793 | 31,004 | 13,912 | 4 tracks |
+| Spectral | 4,987 | 2,641 | 66,348 | 27,448 | 2 tracks |
+
+The shared player would cost an estimated 50,932 szats once at the same fee. Break-even counts separate mints. Increasing the edition quantity on one mint does not multiply the saving. The browser check used three local sandboxed frames with a synthetic tone. An integrity-pinned data URL played. A copy with one extra space and a missing script both remained disabled. This checks player behavior independently of network delivery.
+
+The ECX content handler may redirect a JS request to a CDN. Its stamp header helper does not set `Access-Control-Allow-Origin` on JavaScript by default. A sandboxed child with an opaque origin needs CORS for the integrity check. Verify both the redirect and final response, JavaScript MIME and byte preservation against the published file. If needed, configure anonymous reads narrowly for the reviewed public player. Do not relax the iframe sandbox or remove integrity checking.
+
 ## Reproduce
 
 Run `node --test scripts/sound-stamps/recursive.test.mjs` from the repository root with Node 22 or newer. The default fixture is synthetic. Set `PCM` to a local raw mono Float32 file at 16 kHz to print measurements for that file. The eight-second recording is excluded from the repository. The tests execute the generated scripts with a simulated Web Audio context. They exercise pause, resume, looping, adjusted levels, title escaping and invalid parent metadata.
