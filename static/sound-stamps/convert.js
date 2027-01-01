@@ -8,12 +8,14 @@ export function convert(spec, progress = () => {}) {
   if (!(pcm instanceof Float32Array) || pcm.length < 4000 || pcm.length > 5760000) {
     throw Error("Select between 0.25 seconds and six minutes.");
   }
-  const empty = musical ? "{}" : "";
-  // Reserve the complete player and room to change the title and mix.
-  const room = target - bytes(player({...spec,title:"",data:empty})) - 440;
-  if (!Number.isSafeInteger(target) || target > limit || room < 3072) {
-    throw Error("Choose a larger file size.");
+  if (!Number.isSafeInteger(target) || target > limit+1 || target < 4096) {
+    throw Error("Choose a stamp size from 4 to 64 KB.");
   }
+  // Preserve the original 8/16/32/64 KB encoder budgets. Smaller wrappers
+  // translate to cheaper stamps, not silent increases in detail.
+  const room = target < 8192
+    ? (musical ? 2200 : 1680)
+    : target - (musical ? 4972 : 4870);
   const data = cached || (musical
     ? encodeScore(pcm, room, progress, bpm)
     : encode(pcm, room, progress));
@@ -25,6 +27,6 @@ export function convert(spec, progress = () => {}) {
     throw Error("No audible output. Check the mix or try a different section.");
   }
   const html = player({...spec,data});
-  if (bytes(html)>target) throw Error("The player is too large. Choose a larger size.");
+  if (bytes(html)>Math.min(target,limit)) throw Error("The player is too large. Choose a larger size.");
   return {data,audio,html};
 }

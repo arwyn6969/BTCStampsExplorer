@@ -53,9 +53,10 @@ export function layout(native) {
             <span class="time"><b id="elapsed">0:00</b> / <span id="duration">0:00</span></span>
           </div>
           <div class="switch" id="listen" role="group" aria-label="Compare audio">
-            <button aria-pressed="true">Original</button><button aria-pressed="false" disabled>Stamp</button>
+            <button aria-pressed="true">Original</button><button aria-pressed="false" disabled>Score</button><button aria-pressed="false" disabled>Spectral</button>
           </div>
         </div>
+        <label class="match"><input id="match" type="checkbox" checked>Match levels for listening</label>
         <div class="cut line">
           <label>Start <input type="number" id="start" min="0" step=".01" value="0"> s</label>
           <label>Length <input type="number" id="length" min=".25" step=".01" value="8"> s</label>
@@ -65,20 +66,23 @@ export function layout(native) {
       <section>
         <div class="split"><h2>Encoding</h2><button class="bare" id="mixButton" aria-expanded="false">${icon("sliders")}Mix</button></div>
         <div id="modes">
-          <button aria-pressed="true">${icon("wave")}<span>Spectral<small>Rebuild the texture</small></span></button>
-          <button aria-pressed="false">${icon("score")}<span>Score<small>Notes &amp; drum patterns</small></span></button>
+          <button aria-pressed="true">${icon("score")}<span>Score<small>Smaller · Notes and drums</small></span></button>
+          <button aria-pressed="false">${icon("wave")}<span>Spectral<small>Closer to the recording</small></span></button>
         </div>
         <div id="mix" hidden>
         ${["Bass","Mid","High"].map(b=>`<label>${b}<input type="range" min="0" max="1.5" value="1" step=".05"><output>100%</output></label>`).join("")}
         </div>
         <div id="tempo" class="line" hidden><label>Tempo <input type="number" id="bpm" min="40" max="240" placeholder="Auto"></label><small id="detected"></small></div>
-        <div class="split sizes"><label>Size limit</label><div class="switch" id="sizes" role="group" aria-label="Maximum stamp size">${[8,16,32,64].map(x=>`<button aria-pressed="${x===16}">${x} KB</button>`).join("")}</div></div>
+        <div class="split sizes"><label>Size limit</label><div class="switch" id="sizes" role="group" aria-label="Maximum stamp size">${[4,8,16,32,64].map(x=>`<button aria-pressed="${x===8}">${x} KB</button>`).join("")}</div></div>
         <small class="note" id="advice">Smaller stamps cost less. Larger stamps can keep more detail.</small>
       </section>
       <div class="privacy line">${icon("lock")}<span>Your recording stays on this device. Only the player and score go on Bitcoin.</span></div>
     </div>
     <section class="result">
       <div class="split"><h2>Stamp preview</h2><button class="bare" id="view" disabled>${icon("code")}Code</button></div>
+      <div id="style" role="group" aria-label="Player style" class="switch">
+        <button aria-pressed="true">Compact</button><button aria-pressed="false">Vinyl</button>
+      </div>
       <div class="paper">
         <iframe title="Exact playable Sound Stamp" sandbox="allow-scripts" hidden></iframe>
         <div id="status" role="status">Choose a track</div>
@@ -87,11 +91,14 @@ export function layout(native) {
         <div class="swatches" role="group" aria-label="Ink colour">${inks.map((c,i)=>`<button aria-pressed="${i===0}" aria-label="${["Pink","Lime","Tangerine","Blue","Ivory"][i]}" style="--ink:${c}"></button>`).join("")}</div>
       </div>
       <div class="stats">
-        <div class="split"><span>Player + music</span><b id="bytes">—</b></div>
+        <div class="split"><span id="format">Total stamp size</span><b id="bytes">—</b></div>
+        <div class="breakdown" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="pieces"><span>Music <b id="music">—</b></span><span>Synth <b id="synth">—</b></span><span>Player <b id="player">—</b></span></div>
+        <small id="artCost"></small>
         <details><summary class="split"><span>Estimated cost</span><b id="estimate">—</b></summary>
-          <div class="split"><span>Data outputs</span><span id="dust"></span></div>
+          <div class="split"><span id="outputs">Data outputs</span><span id="dust"></span></div>
           <div class="split"><label>Rate <input type="number" min=".1" step=".1" max="1000" id="rate" value="1"> sat/vB</label><span id="network"></span></div>
-          <small>Rough Bitcoin cost with one input. The wallet quote can change with inputs, fees and change.</small>
+          <small id="chunk"></small><small>Estimate for one SegWit input and change. Your wallet quote can vary.</small>
         </details>
         <small>Excludes the Stampchain service fee.</small>
       </div>
@@ -104,8 +111,8 @@ export function layout(native) {
   <dialog id="info"><div class="split"><h2>How it works</h2><button class="bare close" aria-label="Close">${icon("close")}</button></div>
     <p>Upload audio you have permission to publish, or drop it onto the editor. Choose up to six minutes. For a clear first test, try a short instrumental loop.</p>
     <p><b>Spectral</b> tracks frequencies and noise. <b>Score</b> finds a tempo, notes and percussion. Both create a synthetic interpretation. Vocals and dense arrangements can change substantially.</p>
-    <p>Switch between Original and Stamp while playing to hear the difference. Tap the record to test the actual HTML player. Use Mix to adjust the sound, then edit the title and colour.</p>
-    <p>The player, score and synth all fit inside one HTML file. It runs offline in browsers with JavaScript and Web Audio. You can download the player and inspect its source.</p>
+    <p>Switch between Original, Score and Spectral as you listen. Selecting an encoder changes the export too. Level matching reduces loudness differences in the comparison only. Tap the preview to hear the actual file.</p>
+    <p>Compact and Vinyl play the same music. Vinyl adds CSS artwork and a timeline. Each extra 32 bytes takes another Bitcoin data output. The player, music and synth all fit inside one HTML file. It runs offline in browsers with JavaScript and Web Audio. You can download the player and inspect its source.</p>
     <p>${native?"Review the permanent player, service charge and Bitcoin fees before signing in your wallet.":"This preview has no wallet connection. Export the HTML, then upload it to Classic to review the actual quote."}</p>
     <button id="demo" ${native?"hidden":""}>Load demo loop</button>
   </dialog>

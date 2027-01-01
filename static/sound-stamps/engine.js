@@ -73,7 +73,9 @@ function analyzer(hop) {
   const weight = new Float64Array(n / 2);
   for (let i = lo; i < hi; i++) {
     const hz = i * 16000 / n;
-    weight[i] = Math.min(2.6, 0.55 + hz / 400);
+    // With few partials per frame, favor the strongest fundamentals.
+    const emphasis = Math.min(2.6, 0.55 + hz / 400);
+    weight[i] = hop === 1024 ? 1 + .2 * (emphasis - 1) : emphasis;
   }
   // Oversampled response of the Hann window. Removing the whole main lobe
   // prevents a single strong bass partial consuming several score slots.
@@ -138,7 +140,7 @@ function analyzer(hop) {
         phase * 64 + Math.min(63, level);
       // Keep at least the dominant voice in each audible frame when
       // capacity allows. The other peaks compete across the whole track.
-      const rank = score / strongest ** .66 + (j === 0 ? 4 : 0);
+      const rank = score / strongest ** (hop === 1024 ? .25 : .66) + (j === 0 ? 4 : 0);
       result.push({ code, rank });
       for (let i = Math.max(0, best-7); i <= best+7; i++) {
         const scale = kernel[Math.round(Math.abs(i - frequency) * 256)];
@@ -158,7 +160,7 @@ function toText(bytes) {
   return btoa(text);
 }
 
-function envelopes(pcm, gain, tones, hop, levels) {
+function envelopes(pcm, gain, tones, hop, levels, sparse) {
   const quantize = (v) => Math.min(15, Math.max(0, Math.round(15 + Math.log2(v))));
   let low = 0, slow = 0, last = 0, earlier = 0;
   for (let i = 0; i < levels.length; i++) {
@@ -178,7 +180,10 @@ function envelopes(pcm, gain, tones, hop, levels) {
     }
     body = Math.max(0, body - total * .00045) / (end - start);
     air = Math.max(0, air - total * .015) / (end - start);
-    levels[i] = quantize(30 * body) * 16 + quantize(.19 * air);
+    // A sparse tonal model leaves more pitched energy in the residual.
+    // Scale back the shaped noise to avoid masking the recovered tones.
+    levels[i] = quantize((sparse ? 20 : 30) * body) * 16 +
+      quantize((sparse ? .15 : .19) * air);
   }
 }
 
@@ -240,7 +245,7 @@ export function encode(pcm, budget, progress = () => {}) {
   // Simulate the exact stored partials before measuring the residual.
   const tones = render(toText(bytes));
   progress(.94);
-  envelopes(pcm, gain, tones, noiseHop, bytes.subarray(cursor));
+  envelopes(pcm, gain, tones, noiseHop, bytes.subarray(cursor), hop === 1024);
   progress(1);
   return toText(bytes);
 }

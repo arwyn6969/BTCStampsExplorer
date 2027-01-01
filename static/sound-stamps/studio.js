@@ -1,5 +1,5 @@
 import { layout, icon } from "./ui.js";
-import { bytes, cost, player } from "./player.js";
+import { bytes, cost, player, buildPlayer, limit } from "./player.js";
 import { editScore } from "./edit.js";
 import { strudel } from "./score.js";
 
@@ -43,7 +43,24 @@ function mount(host) {
   const all=selector=>Array.from(root.querySelectorAll(selector));
   const frame=$("iframe"), wave=$("#wave"), seek=$("#seek"), file=$("#file");
   let source=null, pcm, result, coded, ctx, active, started=0, offset=0, raf=0;
-  let cut=0, count=0, mix=[1,1,1], mode="spectral", target=16384, repeat=true;
+  let cut=0, count=0, mix=[1,1,1], mode="score", target=8192, repeat=true, vinyl=false;
+  const takes=new Map();
+  let originalGain=1, stampGain=1;
+  // Monitor only. Match RMS to a conservative reference with peak headroom.
+  function monitorGain(buffer,start=0,end=buffer.length){
+    let sum=0, peak=0;
+    const length=Math.min(end,buffer.length);
+    for(let c=0;c<buffer.numberOfChannels;c++){
+      const samples=buffer.getChannelData(c);
+      for(let i=start;i<length;i++){
+        const x=samples[i];
+        sum+=x*x;
+        peak=Math.max(peak,Math.abs(x));
+      }
+    }
+    const rms=Math.sqrt(sum/(buffer.numberOfChannels*(length-start)));
+    return rms>0?Math.min(.1/rms,.95/peak,4):1;
+  }
   let ink=0, useStamp=false, worker, timeout, revision=0, loadId=0, loading=false;
   const duration=()=>count/16000;
   const label=()=>$("#title").value.trim()||"Untitled";
@@ -92,7 +109,9 @@ function mount(host) {
     const node=ctx.createBufferSource();
     node.buffer=useStamp?coded:source;
     node.loop=repeat;node.loopStart=start;node.loopEnd=start+duration();
-    node.connect(ctx.destination);
+    const gain=ctx.createGain();
+    gain.gain.value=$("#match").checked?(useStamp?stampGain:originalGain):1;
+    node.connect(gain);gain.connect(ctx.destination);
     node.onended=()=>{if(active===node)pause(true);};
     active=node;
     started=ctx.currentTime-offset;
@@ -107,7 +126,23 @@ function mount(host) {
     pause(); update(); if(running)play();else tick();
   }
   $("#play").onclick=()=>active?pause():play();
-  options("#listen",i=>switchPlayback(()=>{useStamp=!!i;$("#play").disabled=loading||!source;}));
+  $("#match").onchange=()=>switchPlayback(()=>{});
+  function compare(i){
+    if(!source||loading)return;
+    const next=i===1?"score":"spectral";
+    if(!i||next===mode){
+      switchPlayback(()=>{useStamp=!!i;$("#play").disabled=useStamp&&!coded;});
+      return;
+    }
+    const resume=!!active;
+    pause();
+    const at=offset;
+    mode=next;useStamp=true;
+    choose("#modes",i-1);$("#tempo").hidden=i!==1;
+    encode(false,null,{resume,at});
+  }
+  options("#listen",compare);
+  options("#style",i=>{vinyl=!!i;refresh();});
   $("#loop").onclick=()=>switchPlayback(()=>{
     repeat=!repeat;$("#loop").setAttribute("aria-pressed",repeat);refresh();
   });
@@ -157,7 +192,22 @@ function mount(host) {
   observer.observe(wave);
   function estimate(){
     const n=result?bytes(result.html):0;
-    const x=cost(n,clamp(Number($("#rate").value)||1,.1,1000));
+    const rate=clamp(Number($("#rate").value)||1,.1,1000);
+    const x=cost(n,rate);
+    $("#format").textContent=(mode==="score"?"Score":"Spectral")+" stamp";
+    $("#outputs").textContent=n?fmt(x.outputs)+" data outputs":"Data outputs";
+    $("#chunk").textContent="Each additional 32 bytes costs about "+fmt(Math.round(333+43*rate))+" sats.";
+    $(".breakdown").style.visibility=n?"visible":"hidden";
+    ["music","synth","player"].forEach((key,index)=>{
+      const size=result?.[key]||0;
+      $("#"+key).textContent=n?fmt(size)+" B":"—";
+      $(".breakdown").children[index].style.flex=size;
+    });
+    const diff=n?cost(result.large,rate).subtotal-cost(result.small,rate).subtotal:0;
+    $("#artCost").textContent=n
+      ? "Vinyl adds "+fmt(result.large-result.small)+" B (≈ "+fmt(diff)+" sats). "+
+        (result.large>Math.min(limit,target)?"Raise the size limit to use it.":"Same audio.")
+      :"";
     $("#bytes").textContent=n?fmt(n)+" B":"—";
     $("#estimate").textContent=n?"≈ "+fmt(x.subtotal)+" sats":"—";
     $("#dust").textContent=n?fmt(x.dust)+" sats":"—";
@@ -173,9 +223,20 @@ function mount(host) {
   function refresh(){
     if(!result)return;
     showError();
-    result.html=player({...spec(),data:result.data});
-    const valid=bytes(result.html)<=target;
-    if(!valid){showError("Shorten the title or increase the size limit.");}
+    const cfg={...spec(),data:result.data};
+    const compact=buildPlayer(cfg), art=buildPlayer({...cfg,vinyl:true});
+    const cap=Math.min(target,limit);
+    $("#style button:last-child").disabled=art.total>cap;
+    if(vinyl && art.total>cap){
+      vinyl=false;
+      showError("Vinyl exceeded the limit. Switched to Compact with the same audio.");
+    }
+    choose("#style",vinyl?1:0);
+    const selected=vinyl?art:compact;
+    Object.assign(result,selected,{small:compact.total,large:art.total});
+    const valid=selected.total<=cap;
+    if(!valid){showError("Shorten the title or increase the size limit.");
+      $("#status").textContent="Over the size limit";}
     frame.hidden=!valid;
     if(valid)frame.srcdoc=result.html;
     $("#status").hidden=valid;
@@ -190,26 +251,43 @@ function mount(host) {
     result=null;coded=null;
     frame.hidden=true;frame.removeAttribute("srcdoc");
     $("#status").textContent=message;$("#status").hidden=false;
-    for(const id of ["#view","#proceed","#download","#listen button:last-child"])$(id).disabled=true;
+    for(const id of ["#view","#proceed","#download","#style button:last-child"])$(id).disabled=true;
+    all("#listen button").forEach(el=>el.disabled=true);
     estimate();
   }
-  function encode(reuse=false,edit=null){
+  function encode(reuse=false,edit=null,transport=null){
     if(!pcm||loading)return;
-    const cached=edit || (reuse?result?.data:null);
+    const prev=takes.get(mode);
+    if(reuse||edit)takes.delete(mode);
+    const cached=edit || (reuse?(result?.data||prev?.data):null);
     showError();invalidate("Encoding…");
     const ticket=revision;
     $("#detected").textContent="";
-    $("#play").disabled=useStamp;
+    $("#play").disabled=true;
     $("#advice").textContent=mode==="score"
-      ?"A 4/4 synth arrangement. Open Code to export editable Strudel patterns."
-      : target/duration()<360
-      ?"At this length the sound will be sparse. Try Score or a shorter loop."
-      :"Smaller stamps cost less. Larger stamps can keep more detail.";
+      ?"A 4/4 synth arrangement. Raising the limit only helps if there are more notes to store."
+      : (target===4096?1680:target-4870)/duration()<360
+      ?"Some detail will be lost. Try a shorter loop or raise the limit."
+      :"Spectral keeps more of the original texture. Try a lower limit and listen for changes.";
     const fail=message=>{
       if(ticket!==revision)return;
       useStamp=false;choose("#listen",0);$("#play").disabled=false;invalidate("Change settings to try again.");
+      $("#listen button:first-child").disabled=false;
       showError(message);
     };
+    const done=take=>{
+      coded=take.coded;stampGain=take.gain;
+      result={data:take.data};
+      if(mode==="score")$("#detected").textContent=JSON.parse(take.data).bpm+" BPM";
+      all("#listen button").forEach(el=>el.disabled=false);
+      $("#play").disabled=false;
+      refresh();
+      if(transport){
+        offset=transport.at;tick();
+        if(transport.resume)play();
+      }
+    };
+    if(!reuse&&!edit&&prev){done(prev);return;}
     timeout=setTimeout(()=>{
       try {
         worker=new Worker(new URL("./worker.js",import.meta.url),{type:"module"});
@@ -223,10 +301,9 @@ function mount(host) {
             worker.terminate();worker=null;
             coded=new AudioBuffer({length:data.audio.length,numberOfChannels:1,sampleRate:16000});
             coded.copyToChannel(data.audio,0);
-            result={data:data.data,html:data.html};
-            if(mode==="score")$("#detected").textContent=JSON.parse(data.data).bpm+" BPM";
-            $("#listen button:last-child").disabled=false;$("#play").disabled=false;
-            refresh();
+            const take={data:data.data,coded,gain:monitorGain(coded)};
+            takes.set(mode,take);
+            done(take);
           }catch(e){fail(e.message);}
         };
         worker.onerror=()=>fail("The encoder could not start. Use a current browser with module workers.");
@@ -243,32 +320,40 @@ function mount(host) {
     $("#length").value=+duration().toFixed(3);
     $("#duration").textContent=time(duration()+.0001);
     seek.max=duration();
-    draw();encode();
+    const ratio=source.sampleRate/16000;
+    originalGain=monitorGain(source,Math.round(cut*ratio),Math.round((cut+count)*ratio));
+    takes.clear();draw();encode();
   }
   $("#start").onchange=()=>range(+$("#start").value,duration());
   $("#length").onchange=()=>range(cut/16000,+$("#length").value);
   $("#all").onclick=()=>range(0,360);
   options("#modes",i=>{
-    mode=i?"score":"spectral";
-    $("#tempo").hidden=!i;
-    encode();
+    if(!pcm||loading)return;
+    choose("#listen",i+1);
+    if(!result&&mode===(i?"spectral":"score")){useStamp=true;encode();return;}
+    compare(i+1);
   });
-  options("#sizes",i=>{target=8192*2**i;encode();});
+  options("#sizes",i=>{
+    const next=4096*2**i;
+    if(target===next)return;
+    target=next;takes.clear();encode();
+  });
   $("#bpm").onchange=()=>{
     if($("#bpm").value)$("#bpm").value=clamp(+$("#bpm").value,40,240);
-    encode();
+    takes.delete("score");encode();
   };
   $("#mixButton").onclick=()=>{
     const shown=$("#mix").hidden;$("#mix").hidden=!shown;
     $("#mixButton").setAttribute("aria-expanded",shown);
   };
   all("#mix input").forEach((el,i)=>{
-    el.oninput=()=>{mix[i]=+el.value;el.nextElementSibling.value=Math.round(mix[i]*100)+"%";encode(true);};
+    el.oninput=()=>{mix[i]=+el.value;el.nextElementSibling.value=Math.round(mix[i]*100)+"%";takes.delete(mode==="score"?"spectral":"score");encode(true);};
   });
   options(".swatches",i=>{ink=i;refresh();});
   $("#title").oninput=refresh;
   function controls(disabled){
     for(const sel of ["#play","#start","#length","#all","#seek","#loop"])$(sel).disabled=disabled;
+    all("#modes button").forEach(el=>el.disabled=disabled);
   }
   async function read(input){
     const id=++loadId;
@@ -278,7 +363,7 @@ function mount(host) {
     $(".drop").hidden=true; $(".workspace").hidden=false;
     loading=true;controls(true);showError();
     invalidate(demo?"Loading demo…":"Reading audio…");
-    source=null;pcm=null;useStamp=false;choose("#listen",0);
+    source=null;pcm=null;takes.clear();useStamp=false;choose("#listen",0);
     $("#fileName").textContent=demo?"Midnight Dub":input.name;
     $("#meta").textContent="Reading audio…";
     try{
@@ -308,8 +393,7 @@ function mount(host) {
       $("#bpm").value="";
       mix=[1,1,1];all("#mix input").forEach(el=>{el.value=1;el.nextElementSibling.value="100%";});
       loading=false;controls(false);
-      mode=original.duration>40?"score":"spectral";
-      choose("#modes",mode==="score"?1:0);$("#tempo").hidden=mode!=="score";
+      mode="score";choose("#modes",0);$("#tempo").hidden=false;
       range(0,360);
     }catch(e){
       if(id!==loadId)return;
@@ -349,7 +433,7 @@ function mount(host) {
   $("#apply").onclick=()=>{
     try{
       const data=editScore(result.data,$("textarea").value);
-      if(bytes(player({...spec(),data}))>target-340)throw Error("Edit is too large. Shorten patterns or raise the size limit first.");
+      if(bytes(player({...spec(),data}))>Math.min(target,limit))throw Error("Edit is too large. Shorten patterns or raise the size limit first.");
       $("#code").close();
       useStamp=true;choose("#listen",1);encode(true,data);
     }catch(e){$("#editError").textContent=e.message;}
@@ -370,7 +454,7 @@ function mount(host) {
     pause();frame.srcdoc=result.html;
     $("#rights").checked=false;$("#confirm").disabled=true;
     if(!native)$("#classic").hidden=true;
-    $("#summary").textContent=label()+" · "+time(duration())+" · "+fmt(bytes(result.html))+" bytes";
+    $("#summary").textContent=label()+" · "+(mode==="score"?"Score":"Spectral")+" · "+(vinyl?"Vinyl":"Compact")+" · "+time(duration())+" · "+fmt(bytes(result.html))+" bytes";
     $("#release").showModal();
   };
   $("#rights").onchange=()=>{$("#confirm").disabled=!$("#rights").checked;};

@@ -341,7 +341,7 @@ function arrange(parts, head, budget) {
 export function encodeScore(pcm,budget=8192,progress=()=>{},bpm=0) {
   if (!(pcm instanceof Float32Array) || !pcm.length || pcm.length>sr*360)
     throw Error('Expected up to six minutes of mono Float32 at 16 kHz');
-  if (!Number.isSafeInteger(budget) || budget<3000) throw Error('Score needs at least 3000 bytes');
+  if (!Number.isSafeInteger(budget) || budget<2200) throw Error('Score needs at least 2200 bytes');
   if (!Number.isFinite(bpm) || (bpm!==0 && (bpm<40 || bpm>240)))
     throw Error('Choose auto tempo or 40–240 BPM');
   progress(0);
