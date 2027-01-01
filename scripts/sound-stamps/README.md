@@ -41,4 +41,20 @@ node --test scripts/sound-stamps/*.test.mjs
 (cd tests && DENO_ENV=test SKIP_REDIS_CONNECTION=true deno test -A --no-check unit/soundStampFee.test.ts unit/soundStampMint.test.ts unit/soundStampCors.test.ts unit/soundStampDelivery.test.ts unit/ecxGate.test.ts unit/utils/pageMetadata.test.ts)
 ```
 
-On staging, upload a rights-cleared track, audition both modes, download the HTML and play it offline. Confirm there is no music payload request until the user selects Get wallet quote. Exercise a fee change and wallet cancellation. Confirm that an unsigned transaction recovers the same HTML through the OLGA decoder. Check a separately authorised low-cost issuance, indexing and user-initiated audio on the stamp detail page before opening paid traffic. Verify ECX offers Classic and Music in navigation, retains its other route restrictions and includes Music in the sitemap. Roll back by reverting the feature changes. Already published transactions remain public.
+On staging, upload a rights-cleared track, audition both modes, download the HTML and play it offline. Confirm there is no music payload request until the user selects Get wallet quote. Exercise a fee change and wallet cancellation. Confirm that an unsigned transaction recovers the same HTML through the OLGA decoder. Check a separately authorised low-cost issuance, indexing and user-initiated audio on the stamp detail page before opening paid traffic. Verify ECX offers Classic and Music in navigation, retains its other route restrictions and includes Music in the sitemap.
+
+### ECX operator checks
+
+Follow the [ECX deployment procedure](https://github.com/stampchain-io/stampchain.io/pull/1318) using a clean build of the reviewed commit. Keep the previous release directory. On the ECX host, run the following from that checkout with Node 22 or newer. Replace the example loopback address with the actual staging origin.
+
+```sh
+node scripts/sound-stamps/check-ecx.mjs http://127.0.0.1:8000
+```
+
+After switching the ECX service, check the public domain from the same checkout.
+
+```sh
+node scripts/sound-stamps/check-ecx.mjs
+```
+
+The command checks the Music route, page and configuration chain markers, sitemap, exact static files, reviewed renderer digest and the configured fee on a generated test tone. It posts one `dryRun: true` estimate with no address or wallet. A missing page, altered module, incorrect fee or non-estimate response fails the check. The command never signs, broadcasts or registers a player. A passing result does not prove broadcast is enabled or that the indexer accepts a player. If production fails, compare origin and CDN responses, including the one-hour sitemap cache. Revert the service to the previous directory if necessary. Already published transactions remain public.
