@@ -22,6 +22,7 @@ export const ECX_GATED_EXACT: ReadonlySet<string> = new Set([
   "/src20",
   "/create/posh",
   "/create/recursive",
+  "/create/music",
   "/media",
   "/faq",
   "/presskit",

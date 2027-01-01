@@ -39,6 +39,7 @@ const SITEMAP_PATHS = [
   "/howto/leatherconnect",
   "/howto/leathercreate",
   "/howto/transferbitname",
+  "/create/music",
   "/media",
   "/presskit",
   "/upload",
@@ -138,7 +139,7 @@ Deno.test("derived metadata is clamped to the same limits", () => {
 });
 
 Deno.test("each create page has its own title", () => {
-  const titles = ["/create/classic", "/create/posh", "/create/recursive"]
+  const titles = ["/create/classic", "/create/posh", "/create/recursive", "/create/music"]
     .map((path) => getPageMetadata(path).title);
   assertEquals(new Set(titles).size, titles.length, `create titles collide: ${titles.join(" / ")}`);
   assertEquals(getPageMetadata("/create/recursive").title, "Create a Recursive Stamp | Stampchain");

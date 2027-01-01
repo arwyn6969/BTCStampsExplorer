@@ -1,4 +1,11 @@
 import { serviceFeeInputError } from "$server/services/validation/serviceFeeInput.ts";
+import {
+  hasSoundStampPayment,
+  isSoundStamp,
+  matchesSoundStampQuote,
+  soundStampFee,
+} from "$server/services/validation/soundStampFee.ts";
+import { getChainId } from "$server/services/chain/chainProfile.ts";
 import { withComposeDeadline } from "$lib/utils/api/composeDeadline.ts";
 import { isUserFundsError } from "$server/services/src20/userFundsError.ts";
 import { FreshContext, Handlers } from "$fresh/server.ts";
@@ -65,16 +72,35 @@ const composeHandler: Handlers<NormalizedMintResponse | { error: string }> = {
       );
     }
 
-    let fileBytes: number;
+    let decodedFile: Uint8Array;
     try {
-      fileBytes = base64ToBytes(body.file).length;
+      decodedFile = base64ToBytes(body.file);
     } catch {
       return ApiResponseUtil.badRequest("file must be base64-encoded.");
     }
+    const fileBytes = decodedFile.length;
     if (fileBytes > FILE_SIZE_LIMITS.MAX_STAMP_SIZE) {
       return ApiResponseUtil.badRequest(
         `file is ${fileBytes} bytes; the most a standard Bitcoin transaction can carry is ${FILE_SIZE_LIMITS.MAX_STAMP_SIZE} bytes.`,
       );
+    }
+
+    let musicFee: ReturnType<typeof soundStampFee> = null;
+    if (isSoundStamp(body.filename, decodedFile)) {
+      if (getChainId() !== "bitcoin") {
+        return ApiResponseUtil.badRequest("Sound Stamps require Bitcoin.");
+      }
+      musicFee = soundStampFee(serverConfig, bitcoin.address.toOutputScript);
+      if (!musicFee) {
+        return ApiResponseUtil.serviceUnavailable(
+          "Sound Stamp minting is unavailable. Check the service fee settings.",
+        );
+      }
+      if (!matchesSoundStampQuote(body, musicFee)) {
+        return ApiResponseUtil.badRequest(
+          "Sound Stamp fee changed. Refresh the page and review the new quote.",
+        );
+      }
     }
 
     let normalizedFees;
@@ -219,8 +245,8 @@ const composeHandler: Handlers<NormalizedMintResponse | { error: string }> = {
       description: body.description || "stamp:",
       prefix: body.prefix || "stamp",
       isDryRun: isDryRun,
-      service_fee: serviceFeeNum,
-      service_fee_address: serviceFeeAddr,
+      service_fee: musicFee?.sats ?? serviceFeeNum,
+      service_fee_address: musicFee?.address ?? serviceFeeAddr,
     };
 
     try {
@@ -265,6 +291,19 @@ const composeHandler: Handlers<NormalizedMintResponse | { error: string }> = {
       }
 
       const psbt = bitcoin.Psbt.fromHex(mint_tx_details.hex);
+      if (
+        musicFee &&
+        !hasSoundStampPayment(
+          psbt.txOutputs,
+          musicFee,
+          Number(mint_tx_details.change_value) > 0,
+        )
+      ) {
+        return ApiResponseUtil.serviceUnavailable(
+          "Could not verify the Sound Stamp service fee in the transaction.",
+        );
+      }
+
       const txDetails: TransactionInput[] = psbt.txInputs.map(
         (input, index) => {
           if (!input.hash) {

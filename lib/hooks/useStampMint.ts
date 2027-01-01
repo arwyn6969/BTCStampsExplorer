@@ -45,6 +45,11 @@ export interface UseStampMintOptions {
   extraBlockReason?: string | null;
   /** Skip network fee estimation (e.g. while the caller is still editing). */
   pauseEstimation?: boolean;
+  /** Review the exact unsigned transaction before asking the wallet. */
+  reviewTransaction?: (
+    response: NormalizedMintResponse,
+    request: StampMintRequest,
+  ) => boolean;
   /** Called once a mint was broadcast/submitted, after mint state reset. */
   onSuccess?: () => void;
 }
@@ -239,6 +244,13 @@ export function useStampMint(options: UseStampMintOptions) {
       throw new Error("Invalid response structure: missing hex field");
     }
 
+    if (options.reviewTransaction) {
+      if (
+        walletContext.wallet?.address !== mintPayload.sourceWallet ||
+        !options.reviewTransaction(mintResponse, mintPayload)
+      ) return;
+    }
+
     // Show the ACTUAL values from the final transaction
     const netSpendAmount = (mintResponse.input_value || 0) -
       (mintResponse.change_value || 0);
@@ -246,7 +258,10 @@ export function useStampMint(options: UseStampMintOptions) {
       phase: "exact",
       minerFee: mintResponse.est_miner_fee || 0,
       dustValue: mintResponse.total_dust_value || 0,
-      totalValue: netSpendAmount,
+      // The fee panel adds the operator fee to the subtotal.
+      totalValue: options.reviewTransaction
+        ? netSpendAmount - Number(mintPayload.service_fee)
+        : netSpendAmount,
       hasExactFees: true,
       estimationMethod: "final_transaction",
     });
@@ -370,6 +385,10 @@ export function useStampMint(options: UseStampMintOptions) {
       return;
     }
     if (isSubmitting) return;
+    if (options.reviewTransaction && !tosAgreed) {
+      setApiError("Review and accept the terms before signing.");
+      return;
+    }
 
     if (!payload) {
       setApiError(extraBlockReason || "Upload your file");

@@ -37,6 +37,7 @@ const STATIC_PAGES: Array<{
   { path: "/howto/leathercreate", priority: "0.5", changefreq: "monthly" },
   { path: "/howto/transferbitname", priority: "0.5", changefreq: "monthly" },
   { path: "/create/classic", priority: "0.7", changefreq: "monthly" },
+  { path: "/create/music", priority: "0.7", changefreq: "monthly" },
   { path: "/create/posh", priority: "0.6", changefreq: "monthly" },
   { path: "/create/recursive", priority: "0.6", changefreq: "monthly" },
   { path: "/media", priority: "0.4", changefreq: "monthly" },

@@ -171,6 +171,12 @@ export const STATIC_PAGE_METADATA: Record<string, PageMetadata> = {
       "Stamp artwork into Bitcoin as a numeric classic stamp. Upload a file, set the editions, lock the supply and tune the fee before signing.",
   },
 
+  "/create/music": {
+    title: "Create a Sound Stamp | Stampchain",
+    description:
+      "Turn a song into a playable Bitcoin Stamp. Compare a spectral synth with editable notes and drums, then review fees and sign with your wallet.",
+  },
+
   "/create/posh": {
     title: "Create a Posh Stamp | Stampchain",
     description:

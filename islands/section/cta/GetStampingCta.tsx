@@ -21,8 +21,8 @@ export default function GetStampingCta() {
         <div class="flex flex-col desktop-sm:w-[47%]">
           <p>
             <b>
-              The Stampchain stamping machine lets you create and stamp art in
-              three ways: - Classic, Posh and Recursive.
+              Create a Classic, Posh or Recursive stamp, or turn a song into a
+              playable Sound Stamp.
             </b>
           </p>
           <p>
@@ -32,6 +32,16 @@ export default function GetStampingCta() {
             Identification (CPID) A-numerics. Your stamp art gets a randomly
             generated CPID when broadcasted to the blockchain - or you can
             choose a custom CPID.
+          </p>
+          <p>
+            <b>
+              <a href="/create/music" class="text-color-primary-400 underline">
+                Sound Stamps
+              </a>
+            </b>
+            <br />
+            Upload a song and turn it into a synth arrangement. Compare it with
+            the recording, then stamp the code and player together.
           </p>
           <p>
             <b>Posh named stamps</b>

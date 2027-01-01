@@ -19,4 +19,5 @@ export const CREATE_NAV_LINKS: readonly CreateNavLink[] = [
   { title: "CLASSIC", href: "/create/classic" },
   { title: "POSH", href: "/create/posh" },
   { title: "RECURSIVE", href: "/create/recursive" },
+  { title: "MUSIC", href: "/create/music" },
 ];

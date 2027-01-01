@@ -115,6 +115,7 @@ import * as $config from "./routes/config.ts";
 import * as $content_imgpath_ from "./routes/content/[...imgpath].tsx";
 import * as $create_classic from "./routes/create/classic.tsx";
 import * as $create_index from "./routes/create/index.tsx";
+import * as $create_music from "./routes/create/music.tsx";
 import * as $create_posh from "./routes/create/posh.tsx";
 import * as $create_recursive from "./routes/create/recursive.tsx";
 import * as $dashboard_address_ from "./routes/dashboard/[address].tsx";
@@ -201,6 +202,7 @@ import * as $content_blockContent_BlockSelector from "./islands/content/blockCon
 import * as $content_blockContent_BlockTransactions from "./islands/content/blockContent/BlockTransactions.tsx";
 import * as $content_createContent_CreateStampBase from "./islands/content/createContent/CreateStampBase.tsx";
 import * as $content_createContent_CreateStampClassicContent from "./islands/content/createContent/CreateStampClassicContent.tsx";
+import * as $content_createContent_CreateStampMusicContent from "./islands/content/createContent/CreateStampMusicContent.tsx";
 import * as $content_createContent_CreateStampPoshContent from "./islands/content/createContent/CreateStampPoshContent.tsx";
 import * as $content_createContent_CreateStampRecursiveContent from "./islands/content/createContent/CreateStampRecursiveContent.tsx";
 import * as $content_faqContent_AccordionBase from "./islands/content/faqContent/AccordionBase.tsx";
@@ -488,6 +490,7 @@ const manifest = {
     "./routes/content/[...imgpath].tsx": $content_imgpath_,
     "./routes/create/classic.tsx": $create_classic,
     "./routes/create/index.tsx": $create_index,
+    "./routes/create/music.tsx": $create_music,
     "./routes/create/posh.tsx": $create_posh,
     "./routes/create/recursive.tsx": $create_recursive,
     "./routes/dashboard/[address].tsx": $dashboard_address_,
@@ -589,6 +592,8 @@ const manifest = {
       $content_createContent_CreateStampBase,
     "./islands/content/createContent/CreateStampClassicContent.tsx":
       $content_createContent_CreateStampClassicContent,
+    "./islands/content/createContent/CreateStampMusicContent.tsx":
+      $content_createContent_CreateStampMusicContent,
     "./islands/content/createContent/CreateStampPoshContent.tsx":
       $content_createContent_CreateStampPoshContent,
     "./islands/content/createContent/CreateStampRecursiveContent.tsx":

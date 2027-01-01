@@ -4215,7 +4215,7 @@ export interface RecursiveStampGuide {
 
 export type RecursiveStampMode = "edit" | "preview";
 
-export type CreateStampType = "classic" | "posh" | "recursive";
+export type CreateStampType = "classic" | "posh" | "recursive" | "music";
 
 export interface CreateStampHeaderProps extends BaseComponentProps {
   /** Which create page is currently shown (selected tab). */
